@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>بطولة المزاين</title>
+<meta name="claude:search" content="أداة عربية لبطولة مزاين الإبل في لعبة. ترفع صور البطاقات فيقرأ الذكاء الاصطناعي الاسم والصفات السبع، ثم تختار التشكيلة الأقرب للتباعد المطلوب.">
+<link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef0ea;--card:#fff;--ink:#1d2b26;--mute:#5d6d66;--line:#cbd3cc;--main:#0f5c4a;--on:#fff;--gold:#a8741a;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#101a17;--card:#19261f;--ink:#e9efe9;--mute:#9fb0a7;--line:#34463d;--main:#4fc3a1;--on:#08201a;--gold:#e0b25a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#101a17;--card:#19261f;--ink:#e9efe9;--mute:#9fb0a7;--line:#34463d;--main:#4fc3a1;--on:#08201a;--gold:#e0b25a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Tajawal,Tahoma,sans-serif}
+main{max-width:620px;margin:auto;padding:16px}
+h1,h2{font-family:Lalezar,Tahoma,sans-serif;font-weight:400;margin:8px 0;color:var(--main)}h1{font-size:2.2rem}
+section{border-top:2px solid var(--line);padding:12px 0}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:block;font-weight:700;font-size:.9rem}
+input,select,button{width:100%;font:inherit;padding:9px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{cursor:pointer;font-weight:700}
+.big{background:var(--main);color:var(--on);border:0;font:1.4rem Lalezar,Tahoma,sans-serif;margin-top:10px}
+.camel{background:var(--card);border-radius:12px;padding:10px;margin:10px 0;border:1px solid var(--line)}
+.camel img{max-width:100%;max-height:220px;display:block;margin:0 auto 8px;cursor:zoom-in}
+.t{display:grid;grid-template-columns:repeat(4,1fr);gap:3px}.t input{padding:6px 0;text-align:center}.t small{display:block;text-align:center;color:var(--mute)}
+.res{font-size:1.2rem;color:var(--gold);font-weight:700}
+#zoom{position:fixed;inset:0;background:#000e;display:none;overflow:auto;z-index:5;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+#zoom img{display:block;width:100%}#zoom div{display:flex;gap:8px;padding:8px;position:sticky;top:0}
+.sum{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
+</style></head><body><main>
+<h1>بطولة المزاين</h1>
+<section class="g">
+<label>أدنى عمر<select id="amin"></select></label>
+<label>أعلى عمر<select id="amax"></select></label>
+<label>الجنس<select id="sex"><option value="both">أنثى وذكر</option><option>أنثى</option><option>ذكر</option></select></label>
+<label>أدنى نقاط<input id="min" inputmode="numeric" placeholder="اختياري"></label>
+<label>أعلى نقاط<input id="max" inputmode="numeric" placeholder="اختياري"></label>
+<label>التباعد<select id="gap"><option>1</option><option>2</option><option>3</option><option>0</option></select></label>
+</section>
+<section>
+<h2>صور البطاقات</h2>
+<label>عدد النياق<input id="n" inputmode="numeric" value="5"></label>
+<input type="file" id="files" accept="image/*" multiple>
+<p id="status" role="status">ارفع لقطة شاشة للبطاقة وبيقرأ الصفات السبع. اضغط على الصورة لتكبيرها، وعدّل الاسم والجنس.</p>
+<button id="add">إضافة يدوياً</button>
+<button class="big" id="go">ابحث عن التشكيلة</button>
+<div id="out" aria-live="polite"></div>
+</section>
+<section><h2>المحفوظ (<span id="count">0</span>)</h2><div id="list"></div><button id="clear">مسح الكل</button></section>
+</main>
+<div id="zoom"><div><button id="zin">تكبير</button><button id="zout">تصغير</button><button id="zx">إغلاق</button></div><img alt="صورة البطاقة"></div>
+<script>
+const $=i=>document.getElementById(i),K='mz1',imgs={};
+let list=[];try{list=JSON.parse(localStorage.getItem(K))||[]}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(list))}catch(e){}};
+for(const id of ['amin','amax'])for(let i=1;i<=30;i++)$(id).add(new Option(i,i));
+$('amax').value=30;
+const num=v=>{const s=String(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).trim();return s===''||isNaN(s)?null:+s};
+const N=['الرأس','الرموش','الأذن','السنام','الرقبة','الشفاه','الأنف'];
+const points=c=>c.t.reduce((a,b)=>a+b,0);
+const el=(tag,p={},...kids)=>{const e=Object.assign(document.createElement(tag),p);e.append(...kids);return e};
+
+function card(c,edit){
+  const d=el('div',{className:'camel'});
+  if(imgs[c.id]) d.append(el('img',{src:imgs[c.id],alt:c.name,onclick:()=>zoom(imgs[c.id])}));
+  const name=el('input',{value:c.name,disabled:!edit,onchange:e=>{c.name=e.target.value;save()}});
+  name.setAttribute('aria-label','الاسم');d.append(name);
+  if(edit){
+    const g=el('select',{onchange:e=>{c.sex=e.target.value;save()}},...['أنثى','ذكر'].map(x=>el('option',{textContent:x})));g.value=c.sex;
+    const a=el('select',{onchange:e=>{c.age=+e.target.value;save()}},el('option',{value:0,textContent:'بدون عمر'}),...[...Array(30)].map((_,i)=>el('option',{value:i+1,textContent:'عمر '+(i+1)})));a.value=c.age;
+    d.append(el('div',{className:'g'},g,a));
+  }
+  const t=el('div',{className:'t'});
+  c.t.forEach((v,i)=>{const x=el('input',{value:v,inputMode:'numeric',disabled:!edit,onchange:e=>{c.t[i]=num(e.target.value)??0;save();render()}});x.setAttribute('aria-label',N[i]);t.append(el('label',{},el('small',{textContent:N[i]}),x))});
+  if(c.warn&&points(c))d.append(el('div',{className:'res',textContent:'راجع الأرقام: المجموع ما طابق البطاقة'}));
+  d.append(t,el('div',{textContent:'المجموع: '+points(c)+' · التباعد: '+(Math.max(...c.t)-Math.min(...c.t))}));
+  if(edit)d.append(el('button',{textContent:'حذف',onclick:()=>{list=list.filter(x=>x!==c);save();render()}}));
+  return d;
+}
+function render(){$('list').replaceChildren(...list.map(c=>card(c,true)));$('count').textContent=list.length;$('out').replaceChildren()}
+
+let scale=1;const zi=$('zoom').querySelector('img');
+function zoom(src){scale=1;zi.src=src;zi.style.width='100%';$('zoom').style.display='block'}
+const step=d=>{scale=Math.min(5,Math.max(1,scale+d));zi.style.width=scale*100+'%'};
+$('zin').onclick=()=>step(.5);$('zout').onclick=()=>step(-.5);$('zx').onclick=()=>$('zoom').style.display='none';
+
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+$('add').onclick=()=>{list.unshift({id:newId(),name:'بدون اسم',sex:'أنثى',age:0,t:[0,0,0,0,0,0,0]});save();render()};
+$('clear').onclick=e=>{const b=e.target;if(b.dataset.ok){list=[];save();render();b.textContent='مسح الكل';delete b.dataset.ok}else{b.dataset.ok=1;b.textContent='اضغط مرة ثانية للتأكيد'}};
+
+async function shrink(f){const bm=await createImageBitmap(f),k=Math.min(1,1600/Math.max(bm.width,bm.height)),c=el('canvas',{width:bm.width*k,height:bm.height*k});c.getContext('2d').drawImage(bm,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',.9))}
+let worker;
+async function ocr(blob){
+  if(!worker){
+    if(!window.Tesseract)await new Promise((ok,no)=>document.head.append(el('script',{src:'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js',onload:ok,onerror:no})));
+    const w=await Tesseract.createWorker('eng');
+    await w.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:'0123456789.'});worker=w;
+  }
+  const bm=await createImageBitmap(blob),c=el('canvas',{width:bm.width*2,height:bm.height*2}),x=c.getContext('2d');
+  x.drawImage(bm,0,0,c.width,c.height);
+  const im=x.getImageData(0,0,c.width,c.height),p=im.data;
+  for(let i=0;i<p.length;i+=4){const v=(.299*p[i]+.587*p[i+1]+.114*p[i+2])>135?0:255;p[i]=p[i+1]=p[i+2]=v}
+  x.putImageData(im,0,0);
+  const words=(await worker.recognize(c)).data.words.map(w=>({v:w.text.trim(),y:(w.bbox.y0+w.bbox.y1)/2}));
+  const total=words.find(w=>/^\d{4}$/.test(w.v));
+  if(!total)throw 1;
+  const s=words.filter(w=>/^\d{2,3}$/.test(w.v)&&w.y>total.y).sort((a,b)=>a.y-b.y).slice(0,7).map(w=>+w.v);
+  if(s.length<7)throw 1;
+  return{t:[1,0,3,4,6,5,2].map(i=>s[i]),total:+total.v};
+}
+$('files').onchange=async e=>{
+  const files=[...e.target.files];e.target.value='';
+  let sample=null;try{sample=await window.claude?.use('sample')}catch(x){}
+  let done=0,bad=0;
+  for(const f of files){
+    $('status').textContent=`جاري إضافة ${done+bad+1} من ${files.length}…`;
+    try{
+      const blob=await shrink(f),id=newId();imgs[id]=URL.createObjectURL(blob);
+      const c={id,name:f.name.replace(/\.\w+$/,''),sex:$('sex').value==='ذكر'?'ذكر':'أنثى',age:0,t:[0,0,0,0,0,0,0]};
+      list.unshift(c);
+      if(!sample){const r=await ocr(blob);c.t=r.t;c.warn=points(c)!==r.total;done++;save();render();continue}
+      const r=await sample.json('هذه بطاقة ناقة أو فحل من لعبة. اقرأ: الاسم (أعلى البطاقة)، الجنس (أنثى أو ذكر)، العمر، والصفات السبع بهذا الترتيب: الرأس، الرموش، الأذن، السنام، الرقبة، الشفاه، الأنف. كل صفة هي الرقم الموصول بعنوانها. تجاهل المجموع والتباعد والتناسق وأي كتابة مضافة على الصورة. لا تخمن: ضع 0 لأي رقم غير واضح. أجب JSON فقط: {"name":"...","gender":"أنثى","age":0,"traits":[7 أرقام]}',{images:[blob]});
+      if(!Array.isArray(r.traits)||r.traits.length!==7)throw 1;
+      c.t=r.traits.map(v=>num(v)??0);if(r.name)c.name=String(r.name);if(r.gender==='أنثى'||r.gender==='ذكر')c.sex=r.gender;const ag=num(r.age);if(ag>=1&&ag<=30)c.age=ag;done++;
+    }catch(x){bad++}
+    save();render();
+  }
+  $("status").textContent=`انقرأت ${done} بطاقة`+(bad?`، و${bad} ما انقرأت: اكتب صفاتها يدوي.`:'. راجع الأرقام.');
+};
+
+function evalTeam(team){const s=[0,0,0,0,0,0,0];for(const c of team)for(let i=0;i<7;i++)s[i]+=c.t[i];return{team,s,gap:Math.max(...s)-Math.min(...s),total:s.reduce((a,b)=>a+b,0)}}
+function search(pool,n,target){
+  let best=null;
+  const better=(a,b)=>{const x=a.gap===target?-1:a.gap,y=b&&(b.gap===target?-1:b.gap);return !b||x<y||(x===y&&a.total>b.total)};
+  let combos=1;for(let i=0;i<n;i++)combos=combos*(pool.length-i)/(i+1);
+  if(combos<=200000){
+    const pick=[];(function go(from){if(pick.length===n){const r=evalTeam(pick.slice());if(better(r,best))best=r;return}
+      for(let i=from;i<=pool.length-(n-pick.length);i++){pick.push(pool[i]);go(i+1);pick.pop()}})(0);
+  }else{
+    const end=Date.now()+2500;
+    while(Date.now()<end){
+      let cur=evalTeam([...pool].sort(()=>Math.random()-.5).slice(0,n)),moved=true;
+      while(moved&&Date.now()<end){moved=false;
+        for(let i=0;i<n;i++)for(const c of pool){if(cur.team.includes(c))continue;const t=cur.team.slice();t[i]=c;const r=evalTeam(t);if(better(r,cur)){cur=r;moved=true}}}
+      if(better(cur,best))best=cur;
+    }
+  }
+  return best;
+}
+$('go').onclick=()=>{
+  const n=num($('n').value),lo=num($('min').value),hi=num($('max').value),gap=+$('gap').value,sex=$('sex').value,a1=+$('amin').value,a2=+$('amax').value,out=$('out');
+  const pool=list.filter(c=>(!c.age||c.age>=a1&&c.age<=a2)&&(sex==='both'||c.sex===sex)&&c.t.every(v=>v>0)&&(lo===null||points(c)>=lo)&&(hi===null||points(c)<=hi));
+  if(!n||n<1||!Number.isInteger(n))return out.textContent='اكتب عدد النياق.';
+  if(pool.length<n)return out.textContent=`المطابق لشروطك ${pool.length} فقط. أضف بطاقات أو غيّر العمر أو النقاط.`;
+  const r=search(pool,n,gap);
+  out.replaceChildren(
+    el('p',{className:'res',textContent:r.gap===gap?`لقينا تباعد ${gap}`:`ما لقينا تباعد ${gap}. أقل تباعد قدرنا عليه: ${r.gap}`}),
+    ...r.team.map(c=>card(c,false)),
+    el('h2',{textContent:'مجموع كل صفة'}),
+    el('div',{className:'camel'},...r.s.map((v,i)=>el('div',{className:'sum'},el('span',{textContent:N[i]}),el('b',{textContent:v}))),
+      el('div',{className:'sum res'},el('span',{textContent:'المجموع الكلي'}),el('b',{textContent:r.total})),
+      el('div',{className:'sum res'},el('span',{textContent:'التباعد'}),el('b',{textContent:r.gap}))));
+};
+render();
+</script></body></html>

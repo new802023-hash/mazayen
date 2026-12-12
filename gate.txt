@@ -1,0 +1,101 @@
+import { getStore } from "https://esm.sh/@netlify/blobs";
+
+export const config = { path: "/*" };
+
+const AB = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const GEN_HASH = "d788f43bbb561cc134f12136206fa3c913caf2bea692a473a3506c1ef0fad2c9";
+const DUR: any = { min: 6e4, hour: 36e5, day: 864e5, week: 6048e5, month: 2592e6 };
+const enc = new TextEncoder();
+const sha = async (s: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(s)));
+const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+async function hmac(v: string, secret: string) {
+  const k = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const s = await crypto.subtle.sign("HMAC", k, enc.encode(v));
+  return btoa(String.fromCharCode(...new Uint8Array(s))).replace(/[+/=]/g, "");
+}
+const norm = (s: string) => [...s.toUpperCase()].filter((c) => AB.includes(c)).join("");
+
+const css = `:root{color-scheme:light dark;--bg:#eef0ea;--card:#fff;--ink:#1d2b26;--mute:#5d6d66;--line:#cbd3cc;--main:#0f5c4a;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#101a17;--card:#19261f;--ink:#e9efe9;--mute:#9fb0a7;--line:#34463d;--main:#4fc3a1;--on:#08201a}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Tajawal,Tahoma,sans-serif}
+.box{max-width:420px;margin:10vh auto 0;padding:16px}
+h1{font-family:Lalezar,Tahoma,sans-serif;font-weight:400;color:var(--main);font-size:2.2rem;margin:8px 0}
+p{color:var(--mute)}label{display:block;font-weight:700;margin-top:10px}
+input,select,button,textarea{width:100%;font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);box-sizing:border-box;margin-top:6px}
+input.c{direction:ltr;text-align:center;letter-spacing:.12em;font-size:1.2rem}
+button{cursor:pointer;font-weight:700}
+.big{background:var(--main);color:var(--on);border:0;font:1.4rem Lalezar,Tahoma,sans-serif;margin-top:12px}
+.msg{color:#b3261e;font-weight:700;min-height:1.6em;margin:8px 0}.msg.ok{color:var(--main)}
+a{color:var(--mute)}
+textarea{height:220px;direction:ltr;text-align:center;font:1.05rem/1.9 ui-monospace,Menlo,monospace}`;
+
+const shell = (body: string, status = 200) => new Response(
+  `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>بطولة المزاين</title><link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Tajawal:wght@400;700&display=swap" rel="stylesheet"><style>${css}</style></head><body><div class="box">${body}</div></body></html>`,
+  { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+
+const loginPage = (msg = "") => shell(
+  `<h1>بطولة المزاين</h1><p>اكتب كود الدخول. مدة الكود تبدأ من أول دخول.</p><form method="POST" action="/_login"><input class="c" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXXX-XXXXX"><div class="msg">${msg}</div><button class="big">دخول</button></form><p style="text-align:center"><a href="/_gen">صانع الأكواد</a></p>`, 401);
+
+const genForm = (msg = "", out = "") => shell(
+  `<h1>صانع الأكواد</h1><form method="POST" action="/_gen"><label>كلمة السر<input class="c" type="password" name="pw" autocomplete="off"></label><label>مدة الكود<select name="dur"><option value="min">دقيقة</option><option value="hour">ساعة</option><option value="day" selected>يوم</option><option value="week">أسبوع</option><option value="month">شهر</option></select></label><label>عدد الأكواد<input name="n" inputmode="numeric" value="10"></label>${msg}<button class="big">ولّد الأكواد</button></form>${out}`);
+
+const barScript = (left: number) => `<script>(()=>{const end=performance.now()+${left},b=document.createElement("div");b.setAttribute("style","position:sticky;top:0;z-index:50;background:var(--main,#0f5c4a);color:var(--on,#fff);text-align:center;padding:6px 10px;font-weight:700;font-size:.9rem");document.body.prepend(b);const f=ms=>{const s=Math.max(0,Math.ceil(ms/1e3)),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),x=s%60;return d?d+" يوم "+h+" ساعة":h?h+" ساعة "+m+" دقيقة":m?m+" دقيقة "+x+" ثانية":x+" ثانية"};const t=()=>{const l=end-performance.now();if(l<=0){location.reload();return}b.textContent="باقي على انتهاء الكود: "+f(l)};t();setInterval(t,1e3)})()</script>`;
+
+export default async (req: Request, ctx: any) => {
+  const url = new URL(req.url);
+  const secret = Deno.env.get("SECRET") as string;
+  const codes = getStore({ name: "codes", consistency: "strong" });
+  const used = getStore({ name: "used", consistency: "strong" });
+
+  if (url.pathname === "/_gen") {
+    if (req.method !== "POST") return genForm();
+    const f = await req.formData();
+    if (hex(await sha(String(f.get("pw") || ""))) !== GEN_HASH) return genForm('<div class="msg">كلمة السر غلط</div>');
+    const dur = String(f.get("dur"));
+    if (!DUR[dur]) return genForm('<div class="msg">مدة غير صحيحة</div>');
+    const n = Math.max(1, Math.min(200, parseInt(String(f.get("n"))) || 10));
+    const list: string[] = [];
+    while (list.length < n) {
+      const c = [...crypto.getRandomValues(new Uint8Array(10))].map((x) => AB[x % 32]).join("");
+      if (!list.includes(c)) list.push(c);
+    }
+    await Promise.all(list.map((c) => codes.set(c, dur)));
+    const text = list.map((c) => c.slice(0, 5) + "-" + c.slice(5)).join("\n");
+    return genForm(`<div class="msg ok">تم توليد ${n} كود</div>`,
+      `<textarea id="o" readonly>${text}</textarea><button type="button" onclick="navigator.clipboard.writeText(document.getElementById('o').value).then(()=>this.textContent='تم النسخ')">نسخ الكل</button>`);
+  }
+
+  if (url.pathname === "/_login" && req.method === "POST") {
+    const code = norm(String((await req.formData()).get("code") || ""));
+    const dur = code.length === 10 ? await codes.get(code) : null;
+    if (!dur || !DUR[dur]) return loginPage("الكود غير صحيح");
+    const exp = Date.now() + DUR[dur];
+    const r = await used.set(code, String(exp), { onlyIfNew: true });
+    if (!r.modified) return loginPage("الكود مستخدم");
+    const sig = await hmac(code + "." + exp, secret);
+    return new Response(null, { status: 302, headers: {
+      Location: "/",
+      "Set-Cookie": `s=${code}.${exp}.${sig}; Path=/; Max-Age=${Math.floor(DUR[dur] / 1000)}; HttpOnly; Secure; SameSite=Lax`,
+      "cache-control": "no-store",
+    } });
+  }
+
+  const m = (req.headers.get("cookie") || "").match(/(?:^|;\s*)s=([A-Z0-9]+)\.(\d+)\.([A-Za-z0-9]+)/);
+  if (m && m[3] === await hmac(m[1] + "." + m[2], secret)) {
+    const left = Number(m[2]) - Date.now();
+    if (left <= 0) {
+      const r = loginPage("انتهت مدة الكود");
+      r.headers.append("set-cookie", "s=; Path=/; Max-Age=0");
+      return r;
+    }
+    const res = await ctx.next();
+    if (!(res.headers.get("content-type") || "").includes("text/html")) return res;
+    const html = await res.text();
+    const i = html.lastIndexOf("</body>");
+    const out = i < 0 ? html + barScript(left) : html.slice(0, i) + barScript(left) + html.slice(i);
+    const h = new Headers(res.headers);
+    h.delete("content-length"); h.delete("content-encoding"); h.set("cache-control", "no-store");
+    return new Response(out, { status: res.status, headers: h });
+  }
+  return loginPage();
+};
